@@ -5,8 +5,8 @@ import { BenchmarkPanel } from "@/components/BenchmarkPanel";
 import { DataHealthPanel } from "@/components/DataHealthPanel";
 import { InstrumentCard } from "@/components/InstrumentCard";
 import { LiveMonitorStrip } from "@/components/LiveMonitorStrip";
-import { MultiTimeframeRegimePanel } from "@/components/MultiTimeframeRegimePanel";
 import { ModelPerformancePanel } from "@/components/ModelPerformancePanel";
+import { MultiTimeframeRegimePanel } from "@/components/MultiTimeframeRegimePanel";
 import { PaperTradingJournalPanel } from "@/components/PaperTradingJournalPanel";
 import { RiskLeverageLabPanel } from "@/components/RiskLeverageLabPanel";
 import { ScalpingLabPanel } from "@/components/ScalpingLabPanel";
@@ -25,7 +25,18 @@ import {
 
 const TIMEFRAMES = ["1m", "15m", "1h", "4h", "1d"];
 
+type TabId = "overview" | "mentor" | "paper" | "research" | "health";
+
+const TABS: { id: TabId; label: string; hint: string }[] = [
+  { id: "overview", label: "Overview", hint: "Live prices, charts & current trade decision" },
+  { id: "mentor", label: "Mentor", hint: "Plain-English 12-point explanation & practice modes" },
+  { id: "paper", label: "Paper Trading", hint: "Virtual ₹9,000 ledger, open positions & risk limits" },
+  { id: "research", label: "Research Lab", hint: "Market regimes, ML models, 1m sandbox & system audit" },
+  { id: "health", label: "Data Health", hint: "Delta vs Binance feed benchmark & candle integrity" },
+];
+
 export default function DashboardPage() {
+  const [activeTab, setActiveTab] = useState<TabId>("overview");
   const [timeframe, setTimeframe] = useState("1h");
   const [data, setData] = useState<OverviewResponse | null>(null);
   const [benchOverview, setBenchOverview] = useState<BenchmarkOverviewResponse | null>(null);
@@ -73,23 +84,20 @@ export default function DashboardPage() {
     loadData(timeframe, true);
     loadBenchmark(timeframe);
 
-    // Refresh live ticker prices & overview every 5 seconds
     const tickerInterval = setInterval(() => {
       loadData(timeframe, false);
     }, 5000);
 
-    // Refresh cross-exchange benchmark every 15 seconds
     const benchInterval = setInterval(() => {
       loadBenchmark(timeframe);
     }, 15000);
 
-    // Incrementally sync latest candles every 30 seconds so charts stay live
     const candleSyncInterval = setInterval(async () => {
       try {
         await triggerSync(timeframe, 20);
         await loadData(timeframe, false);
       } catch {
-        // Silent background retry on next tick; tickerInterval surfaces persistent errors
+        // Silent background retry; tickerInterval surfaces persistent errors
       }
     }, 30000);
 
@@ -113,117 +121,177 @@ export default function DashboardPage() {
     }
   };
 
+  const currentTab = TABS.find((t) => t.id === activeTab) ?? TABS[0];
+
   return (
-    <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-5">
-        <div>
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-2xl font-bold tracking-tight text-white">MarketMind AI</h1>
-            <span className="rounded-full border border-amber-500/50 bg-amber-950/60 px-3 py-0.5 text-xs font-bold uppercase tracking-wide text-amber-300">
-              Paper Trading Only
-            </span>
-            <span className="rounded-full border border-slate-700 bg-slate-900 px-2.5 py-0.5 text-xs text-slate-300">
-              Phase 11 &middot; Quarantined 1m Lab
-            </span>
+    <div className="min-h-screen">
+      {/* Sticky Clean Top Header */}
+      <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-[#070b12]/85 backdrop-blur-md">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500 to-emerald-500 text-sm font-bold text-slate-950 shadow-lg shadow-sky-950/40">
+              MM
+            </div>
+            <div>
+              <div className="flex items-center gap-2.5">
+                <h1 className="text-lg font-bold tracking-tight text-white">MarketMind AI</h1>
+                <span className="rounded-full border border-amber-500/40 bg-amber-950/60 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                  Paper Only
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-400">
+                BTCUSD &amp; XAUTUSD &middot; Delta Exchange India
+              </p>
+            </div>
           </div>
-          <p className="mt-1 text-xs text-slate-400">
-            Live Delta Exchange India market data &amp; validated historical storage for BTCUSD and XAUTUSD perpetual futures.
-            Real order placement is disabled.
-          </p>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex rounded-xl border border-slate-800 bg-slate-900/90 p-1">
+              {TIMEFRAMES.map((tf) => (
+                <button
+                  key={tf}
+                  onClick={() => setTimeframe(tf)}
+                  className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                    timeframe === tf
+                      ? "bg-sky-500 text-slate-950 shadow-sm"
+                      : "text-slate-400 hover:text-white"
+                  }`}
+                >
+                  {tf}
+                </button>
+              ))}
+            </div>
+            <button
+              onClick={handleSync}
+              disabled={syncing}
+              className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-1.5 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/20 disabled:opacity-50"
+            >
+              {syncing ? "Syncing..." : "Sync Candles"}
+            </button>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex rounded-lg border border-slate-800 bg-slate-900 p-0.5">
-            {TIMEFRAMES.map((tf) => (
-              <button
-                key={tf}
-                onClick={() => setTimeframe(tf)}
-                className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
-                  timeframe === tf
-                    ? "bg-sky-600 text-white"
-                    : "text-slate-400 hover:text-white"
-                }`}
-              >
-                {tf}
-              </button>
-            ))}
-          </div>
-          <button
-            onClick={handleSync}
-            disabled={syncing}
-            className="rounded-lg border border-emerald-500/40 bg-emerald-950/60 px-4 py-1.5 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-900/60 disabled:opacity-50"
-          >
-            {syncing ? "Syncing..." : "Sync Candles"}
-          </button>
+        {/* Clean Single-Row Tab Bar */}
+        <div className="mx-auto max-w-7xl px-4 sm:px-6">
+          <nav className="flex gap-1 overflow-x-auto pb-0" aria-label="Dashboard sections">
+            {TABS.map((tab) => {
+              const active = tab.id === activeTab;
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`whitespace-nowrap border-b-2 px-4 py-2.5 text-xs font-semibold transition ${
+                    active
+                      ? "border-sky-400 text-white"
+                      : "border-transparent text-slate-400 hover:border-slate-700 hover:text-slate-200"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </nav>
         </div>
       </header>
 
-      {error && (
-        <div className="rounded-xl border border-rose-700/60 bg-rose-950/40 p-4 text-sm text-rose-200">
-          <strong>Backend Connection Error:</strong> {error}
-          <div className="mt-1 text-xs text-rose-300/80">
-            Ensure FastAPI is running on <code>http://127.0.0.1:8000</code>. No fake market data is substituted.
+      <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
+        {/* Quiet Section Heading */}
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div>
+            <h2 className="text-xl font-semibold tracking-tight text-white">{currentTab.label}</h2>
+            <p className="mt-0.5 text-xs text-slate-400">{currentTab.hint}</p>
           </div>
+          {data && (
+            <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
+              <span>
+                Account: <strong className="font-mono text-slate-200">₹{data.virtual_account_balance_inr.toLocaleString("en-IN")}</strong>
+              </span>
+              <span>
+                Baseline: <strong className="font-mono text-slate-200">{data.default_paper_leverage}x</strong>
+              </span>
+              <span>
+                Real Orders: <strong className="text-emerald-300">{data.real_order_placement_enabled ? "ON" : "OFF"}</strong>
+              </span>
+            </div>
+          )}
         </div>
-      )}
 
-      {loading && !data ? (
-        <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-10 text-center text-sm text-slate-400">
-          Loading real market data from Delta Exchange India backend...
-        </div>
-      ) : data ? (
-        <>
-          <LiveMonitorStrip />
-
-          <TradeScannerPanel />
-
-          <RiskLeverageLabPanel />
-
-          <PaperTradingJournalPanel />
-
-          <TradingMentorPanel />
-
-          <ModelPerformancePanel />
-
-          <ScalpingLabPanel />
-
-          <StrategyAuditPanel />
-
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            {data.instruments.map((inst) => (
-              <InstrumentCard
-                key={inst.symbol}
-                instrument={inst}
-                timeframe={data.timeframe}
-                leverageScenarios={data.leverage_research_scenarios}
-                defaultPaperLeverage={data.default_paper_leverage}
-              />
-            ))}
+        {error && (
+          <div className="rounded-2xl border border-rose-700/50 bg-rose-950/40 p-4 text-sm text-rose-200">
+            <strong>Backend Connection Error:</strong> {error}
+            <div className="mt-1 text-xs text-rose-300/80">
+              Ensure FastAPI is running on <code>http://127.0.0.1:8000</code>. No fake market data is substituted.
+            </div>
           </div>
+        )}
 
-          <MultiTimeframeRegimePanel />
+        {loading && !data ? (
+          <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-12 text-center text-sm text-slate-400">
+            Loading live market data from Delta Exchange India...
+          </div>
+        ) : data ? (
+          <>
+            {activeTab === "overview" && (
+              <div className="space-y-6">
+                <LiveMonitorStrip />
+                <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                  {data.instruments.map((inst) => (
+                    <InstrumentCard
+                      key={inst.symbol}
+                      instrument={inst}
+                      timeframe={data.timeframe}
+                      leverageScenarios={data.leverage_research_scenarios}
+                      defaultPaperLeverage={data.default_paper_leverage}
+                    />
+                  ))}
+                </div>
+                <TradeScannerPanel />
+              </div>
+            )}
 
-          <BenchmarkPanel
-            overview={benchOverview}
-            health={benchHealth}
-            error={benchError}
-          />
+            {activeTab === "mentor" && (
+              <div className="space-y-6">
+                <TradingMentorPanel />
+                <TradeScannerPanel />
+              </div>
+            )}
 
-          <DataHealthPanel health={data.data_health} />
+            {activeTab === "paper" && (
+              <div className="space-y-6">
+                <PaperTradingJournalPanel />
+                <RiskLeverageLabPanel />
+              </div>
+            )}
 
-          <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-4 text-xs text-slate-500">
-            <span>
-              Virtual Account Placeholder: ₹{data.virtual_account_balance_inr.toLocaleString("en-IN")} &middot;
-              Default Paper Leverage: {data.default_paper_leverage}x &middot;
-              Real Orders: {data.real_order_placement_enabled ? "ENABLED" : "DISABLED"}
-            </span>
-            <span>
-              All timestamps UTC &middot; Last updated:{" "}
-              {new Date(data.data_health.checked_at_utc).toISOString().replace(".000Z", "Z")}
-            </span>
-          </footer>
-        </>
-      ) : null}
-    </main>
+            {activeTab === "research" && (
+              <div className="space-y-6">
+                <MultiTimeframeRegimePanel />
+                <ModelPerformancePanel />
+                <ScalpingLabPanel />
+                <StrategyAuditPanel />
+              </div>
+            )}
+
+            {activeTab === "health" && (
+              <div className="space-y-6">
+                <DataHealthPanel health={data.data_health} />
+                <BenchmarkPanel
+                  overview={benchOverview}
+                  health={benchHealth}
+                  error={benchError}
+                />
+              </div>
+            )}
+
+            <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/60 pt-4 text-[11px] text-slate-500">
+              <span>MarketMind AI &middot; Paper Trading Only &middot; Zero real orders</span>
+              <span>
+                UTC updated: {new Date(data.data_health.checked_at_utc).toISOString().replace(".000Z", "Z")}
+              </span>
+            </footer>
+          </>
+        ) : null}
+      </main>
+    </div>
   );
 }
